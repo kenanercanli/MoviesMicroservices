@@ -1,12 +1,15 @@
 # How to use this file:
 # 1. Start the API first with the "http" launch profile, which listens on port 5230
 #    (the same address as Movies.API_HostAddress below).
-# 2. Send the GET /api/SeedDb request first, because the sample ids used in the requests
+# 2. Start Users.API, send its POST /api/Token request in Users.API.http and paste the "jwt" value
+#    of the response (including "Bearer") to the jwt variable below. It expires after 5 minutes.
+# 3. Send the GET /api/SeedDb request first, because the sample ids used in the requests
 #    below (such as director 1, genre 4, movie 7) assume freshly seeded data.
-# 3. The update (PUT) and delete (DELETE) requests use those ids, for example the movie,
+# 4. The update (PUT) and delete (DELETE) requests use those ids, for example the movie,
 #    director and genre created by the POST requests above them, so send them in order.
 
 @Movies.API_HostAddress = http://localhost:5230
+@jwt = Bearer paste_the_jwt_here
 
 GET {{Movies.API_HostAddress}}/weatherforecast/
 Accept: application/json
@@ -15,6 +18,7 @@ Accept: application/json
 
 # Seed the database with initial data
 GET {{Movies.API_HostAddress}}/api/SeedDb
+Authorization: {{jwt}}
 
 ###
 
@@ -26,11 +30,13 @@ Accept: application/json
 ###
 
 GET {{Movies.API_HostAddress}}/api/Directors/1
+Authorization: {{jwt}}
 Accept: application/json
 
 ###
 
 POST {{Movies.API_HostAddress}}/api/Directors
+Authorization: {{jwt}}
 Content-Type: application/json
 
 {
@@ -42,6 +48,7 @@ Content-Type: application/json
 ###
 
 PUT {{Movies.API_HostAddress}}/api/Directors
+Authorization: {{jwt}}
 Content-Type: application/json
 
 {
@@ -54,6 +61,7 @@ Content-Type: application/json
 ###
 
 DELETE {{Movies.API_HostAddress}}/api/Directors/4
+Authorization: {{jwt}}
 
 ###
 
@@ -65,11 +73,13 @@ Accept: application/json
 ###
 
 GET {{Movies.API_HostAddress}}/api/Genres/1
+Authorization: {{jwt}}
 Accept: application/json
 
 ###
 
 POST {{Movies.API_HostAddress}}/api/Genres
+Authorization: {{jwt}}
 Content-Type: application/json
 
 {
@@ -79,6 +89,7 @@ Content-Type: application/json
 ###
 
 PUT {{Movies.API_HostAddress}}/api/Genres
+Authorization: {{jwt}}
 Content-Type: application/json
 
 {
@@ -89,6 +100,7 @@ Content-Type: application/json
 ###
 
 DELETE {{Movies.API_HostAddress}}/api/Genres/6
+Authorization: {{jwt}}
 
 ###
 
@@ -100,11 +112,13 @@ Accept: application/json
 ###
 
 GET {{Movies.API_HostAddress}}/api/Movies/1
+Authorization: {{jwt}}
 Accept: application/json
 
 ###
 
 POST {{Movies.API_HostAddress}}/api/Movies
+Authorization: {{jwt}}
 Content-Type: application/json
 
 {
@@ -118,6 +132,7 @@ Content-Type: application/json
 ###
 
 PUT {{Movies.API_HostAddress}}/api/Movies
+Authorization: {{jwt}}
 Content-Type: application/json
 
 {
@@ -132,11 +147,13 @@ Content-Type: application/json
 ###
 
 DELETE {{Movies.API_HostAddress}}/api/Movies/7
+Authorization: {{jwt}}
 
 ###
 
 # 400 Bad Request: director with id 999 doesn't exist, returns "Director not found!"
 POST {{Movies.API_HostAddress}}/api/Movies
+Authorization: {{jwt}}
 Content-Type: application/json
 
 {
@@ -151,6 +168,7 @@ Content-Type: application/json
 
 # 400 Bad Request: empty genreIds, returns "At least one genre is required!"
 POST {{Movies.API_HostAddress}}/api/Movies
+Authorization: {{jwt}}
 Content-Type: application/json
 
 {
@@ -165,6 +183,7 @@ Content-Type: application/json
 
 # Filter movies: only the sent properties are used for filtering
 POST {{Movies.API_HostAddress}}/api/Movies/Filter
+Authorization: {{jwt}}
 Content-Type: application/json
 
 {

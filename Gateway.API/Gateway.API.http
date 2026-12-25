@@ -1,0 +1,83 @@
+# Sample requests through the gateway, Users.API and Movies.API must also be running.
+# The "jwt" value of the token response (including "Bearer") must be pasted to the jwt variable.
+
+@Gateway.API_HostAddress = http://localhost:5250
+@jwt = Bearer paste_the_jwt_here
+
+# Login as admin
+POST {{Gateway.API_HostAddress}}/api/Token
+Content-Type: application/json
+
+{
+  "userName": "admin",
+  "password": "admin"
+}
+
+###
+
+# Login as a regular user
+POST {{Gateway.API_HostAddress}}/api/Token
+Content-Type: application/json
+
+{
+  "userName": "user",
+  "password": "user"
+}
+
+###
+
+# Get a new JWT when the old one is expired
+POST {{Gateway.API_HostAddress}}/api/RefreshToken
+Content-Type: application/json
+
+{
+  "jwt": "Bearer paste_the_jwt_here",
+  "refreshToken": "paste_the_refresh_token_here"
+}
+
+###
+
+# Everyone
+GET {{Gateway.API_HostAddress}}/api/movies
+
+###
+
+# Authenticated users
+GET {{Gateway.API_HostAddress}}/api/movies/1
+Authorization: {{jwt}}
+
+###
+
+# Authenticated users
+POST {{Gateway.API_HostAddress}}/api/movies/filter
+Authorization: {{jwt}}
+Content-Type: application/json
+
+{
+  "name": "the"
+}
+
+###
+
+# Admin
+POST {{Gateway.API_HostAddress}}/api/genres
+Authorization: {{jwt}}
+Content-Type: application/json
+
+{
+  "name": "Horror"
+}
+
+###
+
+# Admin
+GET {{Gateway.API_HostAddress}}/api/roles
+Authorization: {{jwt}}
+
+###
+
+# Authenticated users
+GET {{Gateway.API_HostAddress}}/api/users
+Authorization: {{jwt}}
+
+###

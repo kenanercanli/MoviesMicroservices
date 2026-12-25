@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Movies.APP.Domain;
 
@@ -12,6 +13,7 @@ namespace Movies.API.Controllers
         [HttpGet, Route("~/api/SeedDb")] // route for the get action
                                          // changed with the Route
                                          // attribute: api/SeedDb
+        [Authorize(Roles = "Admin")] // Seeding deletes all data, so only Admin role can execute.
         public IActionResult Seed()
         {
             // Initialize the MoviesDbFactory instance.

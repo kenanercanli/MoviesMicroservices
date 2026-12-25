@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using CORE.Models;
 using Movies.APP.Features.Directors;
 
@@ -10,6 +11,9 @@ namespace Movies.API.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authorize]
+    // Only authenticated users can execute the actions of this controller
+    // unless another attribute is defined for the action.
     public class DirectorsController : ControllerBase
     {
         private readonly ILogger<DirectorsController> _logger;
@@ -24,6 +28,7 @@ namespace Movies.API.Controllers
 
         // GET: api/Directors
         [HttpGet]
+        [AllowAnonymous] // Everyone can execute this action, overrides the Authorize of the controller.
         public async Task<IActionResult> Get()
         {
             try
@@ -74,6 +79,7 @@ namespace Movies.API.Controllers
 
 		// POST: api/Directors
         [HttpPost]
+        [Authorize(Roles = "Admin")] // Only authenticated users with role Admin can execute this action.
         public async Task<IActionResult> Post(DirectorAddRequest request)
         {
             try
@@ -106,6 +112,7 @@ namespace Movies.API.Controllers
 
         // PUT: api/Directors
         [HttpPut]
+        [Authorize(Roles = "Admin")] // Only authenticated users with role Admin can execute this action.
         public async Task<IActionResult> Put(DirectorUpdateRequest request)
         {
             try
@@ -138,6 +145,7 @@ namespace Movies.API.Controllers
 
         // DELETE: api/Directors/5
         [HttpDelete("{id}")]
+        [Authorize(Roles = "Admin")] // Only authenticated users with role Admin can execute this action.
         public async Task<IActionResult> Delete(int id)
         {
             try

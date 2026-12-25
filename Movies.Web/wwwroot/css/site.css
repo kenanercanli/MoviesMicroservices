@@ -72,3 +72,11 @@ body {
 .was-validated .genre-checkboxes .form-check-input:valid ~ .form-check-label {
     color: inherit;
 }
+
+/* Elements shown according to the logged in user. The "logged-in" and "admin" classes
+   are added to the body by the setToken function in site.js. */
+body:not(.logged-in) .login-only,
+body:not(.admin) .admin-only,
+body.logged-in .logout-only {
+    display: none !important;
+}

@@ -1,5 +1,9 @@
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi.Models;
 using Movies.APP.Domain;
+using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -27,10 +31,73 @@ foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
         config => config.RegisterServicesFromAssemblies(assembly));
 }
 
+// --------------
+// Authentication
+// --------------
+// The security key is used to validate the JWTs created by Users.API.
+// It must be minimum 256 bits and must be the same in Users.API and Movies.API.
+builder.Configuration["SecurityKey"] = "movies_microservices_security_key_2026=";
+// Enable JWT Bearer authentication as the default scheme.
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(config =>
+    {
+        // Define rules for validating JWT.
+        config.TokenValidationParameters = new TokenValidationParameters
+        {
+            IssuerSigningKey = new SymmetricSecurityKey(
+                Encoding.UTF8.GetBytes(builder.Configuration["SecurityKey"] ?? string.Empty)),
+            ValidIssuer = builder.Configuration["Issuer"], // from appsettings.json
+            ValidAudience = builder.Configuration["Audience"], // from appsettings.json
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateIssuerSigningKey = true,
+            ValidateLifetime = true
+        };
+    });
+
 builder.Services.AddControllers();
 // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+
+// --------------------------
+// Authentication and Swagger
+// --------------------------
+// Adds the Authorize button to Swagger so that the JWT can be sent with the requests.
+builder.Services.AddSwaggerGen(c =>
+{
+    c.SwaggerDoc("v1", new OpenApiInfo
+    {
+        Title = "Movies API",
+        Version = "v1"
+    });
+    c.AddSecurityDefinition(JwtBearerDefaults.AuthenticationScheme, new OpenApiSecurityScheme
+    {
+        Name = "Authorization",
+        Type = SecuritySchemeType.ApiKey,
+        Scheme = JwtBearerDefaults.AuthenticationScheme,
+        BearerFormat = "JWT",
+        In = ParameterLocation.Header,
+        Description = """
+            JWT Authorization header using the Bearer scheme.
+            Enter your JWT as: "Bearer jwt"
+            Example: "Bearer a1b2c3"
+        """
+    });
+    c.AddSecurityRequirement(new OpenApiSecurityRequirement
+    {
+        {
+            new OpenApiSecurityScheme
+            {
+                Reference = new OpenApiReference
+                {
+                    Type = ReferenceType.SecurityScheme,
+                    Id = JwtBearerDefaults.AuthenticationScheme
+                }
+            },
+            Array.Empty<string>()
+        }
+    });
+});
 
 // ---------------------------------------------------------------
 // CORS (Cross-Origin Resource Sharing) for Production Environment
@@ -66,7 +133,12 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
-app.UseHttpsRedirection();
+// The gateway sends its requests to the http address of this API, therefore
+// requests are not redirected to https here.
+//app.UseHttpsRedirection();
+
+// Enable authentication middleware so that [Authorize] works.
+app.UseAuthentication();
 
 app.UseAuthorization();
 

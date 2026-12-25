@@ -2,9 +2,10 @@
 // This ASP.NET Core Empty project has no controllers, views or database. It only serves
 // the static files (HTML, CSS and JavaScript) in the wwwroot folder to the browser.
 // The page (wwwroot/index.html) uses Bootstrap 5 for the design and vanilla JavaScript
-// (wwwroot/js/site.js) to consume the Movies.API endpoints through the fetch API.
-// Since this application and Movies.API run on different origins (ports), CORS
-// (Cross-Origin Resource Sharing) must be configured in the Program.cs of Movies.API.
+// (wwwroot/js/site.js) to consume the API endpoints with the fetch API through the
+// gateway (Gateway.API).
+// Since this application and the gateway run on different origins (ports), CORS
+// (Cross-Origin Resource Sharing) must be configured in the Program.cs of Gateway.API.
 
 // Create the web application builder with the command line arguments.
 var builder = WebApplication.CreateBuilder(args);

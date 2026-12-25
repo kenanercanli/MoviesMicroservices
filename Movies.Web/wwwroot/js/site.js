@@ -1,5 +1,5 @@
 // Movies.Web client application JavaScript.
-// Consumes the Movies.API endpoints with the fetch API (async / await) and renders the
+// Consumes the API endpoints through the gateway with the fetch API (async / await) and renders the
 // results with Bootstrap 5 components. No framework or build step is used.
 // Security note: data coming from the API is always written to the page with textContent
 // or DOM APIs (never with innerHTML) to prevent XSS (Cross-Site Scripting) attacks.
@@ -8,18 +8,13 @@
 // ------------------------------------------------------------------------------------
 // API Base URL
 // ------------------------------------------------------------------------------------
-// Candidate base URLs of the Movies.API project (see Movies.API/Properties/launchSettings.json).
+// All the requests are sent to the Ocelot API Gateway (Gateway.API), which forwards them to
+// Users.API or Movies.API according to the routes in its ocelot.json file.
 // When the page loads, each candidate is tried in order with a GET api/Genres request and the
-// first one that answers is used for all the requests:
-// 1. "http" launch profile (the first and default profile of Movies.API).
-// 2. "https" launch profile (the browser must trust the ASP.NET Core development certificate,
-//    which can be done by running "dotnet dev-certs https --trust" once).
-// In the final phase of the project, the requests will be sent to the Ocelot API Gateway
-// instead of directly to Movies.API, therefore only this list will need to be changed to the
-// Gateway's URL (for example "http://localhost:5000/api" according to the Gateway's routes).
+// first one that answers is used for all the requests.
 const API_BASE_URL_CANDIDATES = [
-    "http://localhost:5230/api",  // Movies.API "http" profile
-    "https://localhost:7230/api"  // Movies.API "https" profile
+    "http://localhost:5250/api",  // Gateway.API "http" and "https" profiles
+    "https://localhost:7250/api"  // Gateway.API "https" profile
 ];
 
 // Maximum time in milliseconds to wait for a candidate API base URL to answer.
@@ -37,6 +32,7 @@ let genres = [];
 let movieModal = null;
 let directorModal = null;
 let genreModal = null;
+let loginModal = null;
 
 // ------------------------------------------------------------------------------------
 // DOM Helpers
@@ -90,7 +86,7 @@ function createMessageRow(columnCount, text) {
  * @returns {HTMLTableCellElement}
  */
 function createActionsCell(onEdit, onDelete) {
-    const cell = createElement("td", "text-end actions-cell");
+    const cell = createElement("td", "text-end actions-cell admin-only");
     const editButton = createElement("button", "btn btn-sm btn-outline-primary me-1", "Edit");
     editButton.type = "button";
     editButton.addEventListener("click", onEdit);
@@ -207,6 +203,100 @@ function showAlert(messages, type, container) {
 }
 
 // ------------------------------------------------------------------------------------
+// Authentication
+// ------------------------------------------------------------------------------------
+
+// Response of POST api/Token: { jwt, refreshToken }, null if the user is not logged in.
+// Kept in the session storage so that the user stays logged in when the page is refreshed.
+let token = JSON.parse(sessionStorage.getItem("token"));
+
+/**
+ * Saves the token (or removes it if null) and updates the page according to the user:
+ * the elements with the "login-only" and "admin-only" classes are shown or hidden by site.css.
+ * This is only for the design, the real authorization check is always done by the APIs.
+ * @param {{jwt: string, refreshToken: string}|null} newToken Token response or null.
+ */
+function setToken(newToken) {
+    token = newToken;
+    if (token)
+        sessionStorage.setItem("token", JSON.stringify(token));
+    else
+        sessionStorage.removeItem("token");
+    const user = token ? getUserFromJwt(token.jwt) : null;
+    document.body.classList.toggle("logged-in", user !== null);
+    document.body.classList.toggle("admin", user !== null && user.roles.includes("Admin"));
+    byId("userInfo").textContent = user ? `${user.userName} (${user.roles.join(", ")})` : "";
+}
+
+/**
+ * Reads the user name and roles from the claims in the payload (second) part of the JWT.
+ * @param {string} jwt "Bearer header.payload.signature"
+ * @returns {{userName: string, roles: string[]}}
+ */
+function getUserFromJwt(jwt) {
+    const payload = jwt.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const bytes = Uint8Array.from(atob(payload), character => character.charCodeAt(0));
+    const claims = JSON.parse(new TextDecoder().decode(bytes));
+    // ClaimTypes.Name and ClaimTypes.Role values used in the JwtAuthService class of CORE.
+    const userName = claims["http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name"];
+    const roles = claims["http://schemas.microsoft.com/ws/2008/06/identity/claims/role"];
+    return { userName: userName, roles: [roles ?? []].flat() }; // one role is a string, many roles are an array
+}
+
+/**
+ * Gets a new JWT with POST api/RefreshToken when the current one is expired.
+ * If the refresh token is not valid either, the user is logged out.
+ * @returns {Promise<boolean>} True if the JWT is refreshed.
+ */
+async function refreshToken() {
+    const response = await fetch(apiBaseUrl + "/RefreshToken", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(token)
+    });
+    setToken(response.ok ? await response.json() : null);
+    return response.ok;
+}
+
+/**
+ * Sends the user name and password to POST api/Token.
+ * @param {SubmitEvent} event Form submit event.
+ */
+async function login(event) {
+    event.preventDefault();
+    const form = byId("loginForm");
+    form.classList.add("was-validated");
+    if (!form.checkValidity())
+        return;
+    byId("loginFormErrors").replaceChildren();
+    setFormBusy(form, true);
+    try {
+        const result = await apiRequest("POST", "/Token", {
+            userName: byId("loginUserName").value.trim(),
+            password: byId("loginPassword").value
+        });
+        if (result.ok) {
+            setToken(result.data);
+            loginModal.hide();
+        } else {
+            showAlert(getResponseMessages(result), "danger", byId("loginFormErrors"));
+        }
+    } catch (error) {
+        showAlert(error.message, "danger", byId("loginFormErrors"));
+    }
+    setFormBusy(form, false);
+}
+
+/**
+ * Removes the token and lists all the movies again since filtering needs login.
+ */
+async function logout() {
+    setToken(null);
+    byId("filterForm").reset();
+    await loadMovies();
+}
+
+// ------------------------------------------------------------------------------------
 // API Requests
 // ------------------------------------------------------------------------------------
 
@@ -222,7 +312,7 @@ function showAlert(messages, type, container) {
  */
 async function apiRequest(method, path, body) {
     if (!apiBaseUrl)
-        throw new Error("The Movies API is not connected! Please start Movies.API and refresh the page.");
+        throw new Error("The Movies API is not connected! Please start the APIs and refresh the page.");
     const options = { method: method, headers: {} };
     if (body !== undefined) {
         options.headers["Content-Type"] = "application/json";
@@ -230,12 +320,19 @@ async function apiRequest(method, path, body) {
     }
     let response;
     try {
+        if (token)
+            options.headers["Authorization"] = token.jwt; // "Bearer ..."
         response = await fetch(apiBaseUrl + path, options);
+        // 401 Unauthorized: the JWT may be expired, refresh it and send the request again.
+        if (response.status === 401 && token && await refreshToken()) {
+            options.headers["Authorization"] = token.jwt;
+            response = await fetch(apiBaseUrl + path, options);
+        }
     } catch {
         // fetch throws only for network errors such as the API being stopped
         // or a CORS problem, HTTP error status codes don't throw.
         throw new Error(`The Movies API could not be reached at ${apiBaseUrl}! ` +
-            "Please make sure that Movies.API is running and refresh the page.");
+            "Please make sure that Gateway.API is running and refresh the page.");
     }
     const text = await response.text();
     let data = null;
@@ -277,6 +374,10 @@ function getResponseMessages(result) {
     }
     if (typeof data === "string" && data)
         return [data];
+    if (result.status === 401)
+        return ["Please login to perform this operation!"];
+    if (result.status === 403)
+        return ["You are not authorized for this operation!"];
     return [result.ok ? "Operation completed successfully." : `The request failed with HTTP status code ${result.status}!`];
 }
 
@@ -326,10 +427,7 @@ async function sendCommand(method, path, body, errorsContainer) {
 // ------------------------------------------------------------------------------------
 
 /**
- * Checks whether the Movies API answers at the given base URL.
- * redirect: "manual" is used because when Movies.API runs with the "https" profile,
- * its HTTP address redirects to HTTPS (app.UseHttpsRedirection()) and CORS preflight
- * requests can't follow redirects, so a redirecting address is skipped.
+ * Checks whether the gateway and the Movies API behind it answer at the given base URL.
  * @param {string} baseUrl Candidate API base URL.
  * @returns {Promise<boolean>}
  */
@@ -337,7 +435,7 @@ async function isApiAvailable(baseUrl) {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), API_CONNECTION_TIMEOUT);
     try {
-        const response = await fetch(baseUrl + "/Genres", { signal: controller.signal, redirect: "manual" });
+        const response = await fetch(baseUrl + "/Genres", { signal: controller.signal });
         return response.ok; // 200 OK or 204 No Content
     } catch {
         return false;
@@ -359,7 +457,7 @@ function setApiStatus(type, text) {
 }
 
 /**
- * Shows a warning alert explaining how to start Movies.API with a Retry button.
+ * Shows a warning alert explaining how to start the APIs with a Retry button.
  */
 function showConnectionHelp() {
     const alert = showAlert("The Movies API could not be reached!", "warning");
@@ -368,11 +466,9 @@ function showConnectionHelp() {
     const steps = createElement("ul", "mb-2 ps-3");
     steps.append(
         createElement("li", null, "Visual Studio: right click the solution, select Configure Startup Projects..., " +
-            "choose Multiple startup projects and set the Action of Movies.API and Movies.Web to Start, then run."),
-        createElement("li", null, "Command line: run \"dotnet run --project Movies.API --launch-profile http\" " +
-            "in the solution folder, then click Retry."),
-        createElement("li", null, "If Movies.API is started with the https profile, the development certificate must be " +
-            "trusted by the browser (dotnet dev-certs https --trust)."));
+            "choose Multiple startup projects and set the Action of Users.API, Movies.API, Gateway.API and Movies.Web to Start, then run."),
+        createElement("li", null, "Command line: run Users.API, Movies.API and Gateway.API in separate terminals, for example " +
+            "\"dotnet run --project Gateway.API\" in the solution folder, then click Retry."));
     details.append(steps);
     const retryButton = createElement("button", "btn btn-sm btn-warning", "Retry");
     retryButton.type = "button";
@@ -403,8 +499,6 @@ async function connectToApi() {
         return;
     }
     setApiStatus("success", "API: " + apiBaseUrl);
-    // Swagger is at the root of the API's origin: e.g. http://localhost:5230/swagger
-    byId("swaggerLink").href = new URL(apiBaseUrl).origin + "/swagger";
     await reloadAll();
 }
 
@@ -884,6 +978,15 @@ function initialize() {
     movieModal = new bootstrap.Modal(byId("movieModal"));
     directorModal = new bootstrap.Modal(byId("directorModal"));
     genreModal = new bootstrap.Modal(byId("genreModal"));
+    loginModal = new bootstrap.Modal(byId("loginModal"));
+
+    setToken(token); // shows the user if there is a token in the session storage
+    byId("loginButton").addEventListener("click", () => {
+        resetFormState(byId("loginForm"), byId("loginFormErrors"));
+        loginModal.show();
+    });
+    byId("loginForm").addEventListener("submit", login);
+    byId("logoutButton").addEventListener("click", logout);
 
     byId("newMovieButton").addEventListener("click", () => openMovieModal());
     byId("newDirectorButton").addEventListener("click", () => openDirectorModal());

@@ -1,20 +1,22 @@
 # MoviesMicroservices
 
 Bilkent University – CTIS 465 Microservice Development with .NET
-**Project Phase 1**
+**Project Final Phase**
 
 **Team member:** Ahmet Kenan Ercanlı (22203536) – GitHub: [github.com/kenanercanli](https://github.com/kenanercanli)
 
-## Phase 1 Scope
+## Scope
 
-- CRUD operations for **Movies**, **Directors** and **Genres**. The **MovieGenre** relational entity is managed through the `genreIds` property of a movie (create, update and delete of a movie create, replace and delete its movie genres).
-- No authentication or authorization in Phase 1. JWT authentication, role based authorization and the Ocelot API Gateway are planned for the final phase.
-- Bonus: filtered retrieval of movies with `POST /api/Movies/Filter`.
-- Optional client application: **Movies.Web** (see [How to Run](#how-to-run)).
+- **CRUD operations** for Movies, Directors and Genres (Phase 1). The **MovieGenre** relational entity is managed through the `genreIds` property of a movie.
+- **Authentication:** Users.API creates a JWT (5 minutes) and a refresh token (7 days) for the active users.
+- **Authorization:** `[Authorize]`, `[Authorize(Roles = "Admin")]` and `[AllowAnonymous]` in the controllers (see [Endpoints](#endpoints-and-authorization)).
+- **Gateway:** Ocelot API Gateway (Gateway.API) in front of Users.API and Movies.API.
+- **Bonus:** filtered retrieval of movies with `POST /api/Movies/Filter`.
+- **Optional client application:** Movies.Web, which sends all its requests to the gateway.
 
 ## Domain
 
-A movies microservice that manages movies, their directors and their genres.
+**Movies microservice** (Movies.APP, Movies.API, `MoviesDB.db`)
 
 | Entity | Properties |
 |---|---|
@@ -23,99 +25,126 @@ A movies microservice that manages movies, their directors and their genres.
 | **Genre** | Id, Name (required, max 50) |
 | **MovieGenre** | Id, MovieId, GenreId (relational entity) |
 
+**Users microservice** (Users.APP, Users.API, `UsersDB.db`)
+
+| Entity | Properties |
+|---|---|
+| **User** | Id, UserName, Password, FirstName, LastName, Gender, BirthDate, RegistrationDate, Score, IsOnline, StatusId, RefreshToken, RefreshTokenExpiration |
+| **Role** | Id, Name (`Admin`, `User`) |
+| **Status** | Id, Title (`Active`, `Inactive`) |
+| **UserRole** | Id, UserId, RoleId (relational entity) |
+
 Relationships:
 - **Director 1 – many Movie** (a director has many movies, a movie has one director)
 - **Movie many – many Genre** through the **MovieGenre** relational entity
+- **Status 1 – many User**
+- **User many – many Role** through the **UserRole** relational entity
 
 ## Project Structure
 
 ```
 MoviesMicroservices.sln
 ├── CORE/           Base classes: Record, CommandResponse, Service, DbService
-├── Movies.APP/     Domain (entities, MoviesDb, MoviesDbFactory), Features (MediatR requests,
-│                   responses and handlers for Movies, Directors and Genres), Migrations
-├── Movies.API/     Controllers, Program.cs (with CORS), appsettings.json, Templates,
-│                   Movies.API.http, MoviesDB.db (SQLite)
-└── Movies.Web/     Optional client: ASP.NET Core Empty project serving the static files in
-                    wwwroot (index.html, css/site.css, js/site.js)
+│                   Authentication: JWT models and JwtAuthService
+├── Users.APP/      Domain, Features (Users, Roles, Statuses, Authentication), Migrations
+├── Users.API/      Controllers (Tokens, Users, Roles, Statuses, UsersDb), UsersDB.db (SQLite)
+├── Movies.APP/     Domain, Features (Movies, Directors, Genres), Migrations
+├── Movies.API/     Controllers (Movies, Directors, Genres, MoviesDb), MoviesDB.db (SQLite)
+├── Gateway.API/    Ocelot API Gateway, routes are in ocelot.json
+└── Movies.Web/     Optional client: static files in wwwroot (HTML, Bootstrap, JavaScript)
 ```
 
-Technologies:
-- **API:** ASP.NET Core Web API (.NET 8), Entity Framework Core 8 (SQLite, code first migrations), MediatR, Swagger, CORS (default policy allowing any origin, header and method).
-- **Client:** HTML, Bootstrap 5.3.3 (loaded from the jsDelivr CDN) and vanilla JavaScript (`fetch` API), served by an ASP.NET Core (.NET 8) Empty project.
+```
+Movies.Web / Swagger / .http ──> Gateway.API (5250) ──┬──> Users.API  (5220) ──> UsersDB
+                                                      └──> Movies.API (5230) ──> MoviesDB
+```
 
-## Prerequisites
-
-- **Visual Studio 2022** with the **ASP.NET and web development** workload, or the **.NET 8 SDK** for the command line.
-- Internet access for the client, since Bootstrap is loaded from a CDN.
+Technologies: ASP.NET Core Web API (.NET 8), Entity Framework Core 8 (SQLite, code first), MediatR, JWT Bearer Authentication, Ocelot, Swagger, CORS.
 
 ## How to Run
 
-| Project | Launch profile | URL |
+| Project | URL (`http` profile) | URL (`https` profile) |
 |---|---|---|
-| Movies.API | `http` (first profile, used by `dotnet run`) | http://localhost:5230 (Swagger: http://localhost:5230/swagger) |
-| Movies.API | `https` | https://localhost:7230 (and http://localhost:5230) |
-| Movies.Web | `http` | http://localhost:5240 |
-| Movies.Web | `https` | https://localhost:7240 (and http://localhost:5240) |
+| Users.API | http://localhost:5220/swagger | https://localhost:7220/swagger |
+| Movies.API | http://localhost:5230/swagger | https://localhost:7230/swagger |
+| Gateway.API | http://localhost:5250/api/movies | https://localhost:7250/api/movies |
+| Movies.Web | http://localhost:5240 | https://localhost:7240 |
 
-> **Visual Studio and https:** Visual Studio may preselect the **https** profile. On the first https run it asks "Trust ASP.NET Core SSL Certificate?": click **Yes** (and confirm the Windows security warning) to trust the ASP.NET Core development certificate, or select the **http** profile in the toolbar instead. Both profiles work with the client.
-
-### 1. API only
-
-- **Visual Studio 2022:** open `MoviesMicroservices.sln`, set **Movies.API** as the startup project, select the **http** profile and press **F5**. Swagger opens automatically.
-- **Command line** (in the solution folder):
+- **Visual Studio 2022:** open `MoviesMicroservices.sln`, right-click the solution, click **Configure Startup Projects**, select **Multiple startup projects**, set the **Action** of **Users.API**, **Movies.API**, **Gateway.API** and **Movies.Web** to **Start** and press **F5**. Both the http and https profiles work. The https profile needs the ASP.NET Core development certificate to be trusted (Visual Studio asks this on the first run).
+- **Command line:** run each project in its own terminal (in the solution folder):
   ```
-  dotnet run --project Movies.API --launch-profile http
-  ```
-  Then open http://localhost:5230/swagger.
-
-### 2. API and client together
-
-- **Visual Studio 2022:** right-click the solution, click **Configure Startup Projects**, select **Multiple startup projects** and set the **Action** of **Movies.API** and **Movies.Web** to **Start**. The **Debug Target** column chooses the **http** or **https** profile of each project; recent Visual Studio versions save this selection as a launch profile (named **New Profile** by default) that is selected in the toolbar. Press **F5**: Swagger and the client (http://localhost:5240, or https://localhost:7240 with the https profile) open.
-- **Command line:** run the two projects in two terminals (in the solution folder):
-  ```
-  dotnet run --project Movies.API --launch-profile http
+  dotnet run --project Users.API
   ```
   ```
-  dotnet run --project Movies.Web --launch-profile http
+  dotnet run --project Movies.API
   ```
-  Then open http://localhost:5240.
+  ```
+  dotnet run --project Gateway.API
+  ```
+  ```
+  dotnet run --project Movies.Web
+  ```
 
-### 3. Client without Movies.Web
+The databases are included with sample data, so no migration is needed before the first run.
 
-While the API is running, `Movies.Web/wwwroot/index.html` can also be opened directly in a browser.
+## Authentication
 
-### The client (Movies.Web)
+Sample users (created by the seed operation):
 
-The client calls the API at `http://localhost:5230/api` and, if it does not answer, at `https://localhost:7230/api` (the browser must trust the ASP.NET Core development certificate for https). The badge in the navigation bar shows the connected API address. Movies.API allows these cross-origin requests with its CORS configuration in `Program.cs`.
-
-- **Movies**, **Directors** and **Genres** tabs, each with a list and **New**, **Edit** and **Delete** operations (create and edit in modal forms, delete after confirmation). A movie's director is selected from a list and its genres with checkboxes.
-- **Filter Movies** panel (name, director, genre, release date range, total revenue range) that uses `POST /api/Movies/Filter`.
-- **Reset Sample Data** button (`GET /api/SeedDb`, after confirmation) and a **Swagger** link.
-
-## Endpoints
-
-| Method | Route | Description |
+| User name | Password | Role |
 |---|---|---|
-| GET | `/api/SeedDb` | Deletes all data and inserts the sample data |
-| GET | `/api/Movies` | Lists all movies (with director and genres) |
-| GET | `/api/Movies/{id}` | Gets a movie by id |
-| POST | `/api/Movies` | Creates a movie |
-| PUT | `/api/Movies` | Updates a movie (including its genres) |
-| DELETE | `/api/Movies/{id}` | Deletes a movie with its movie genres |
-| POST | `/api/Movies/Filter` | Lists the movies filtered by the sent values |
-| GET | `/api/Directors` | Lists all directors |
-| GET | `/api/Directors/{id}` | Gets a director by id |
-| POST | `/api/Directors` | Creates a director |
-| PUT | `/api/Directors` | Updates a director |
-| DELETE | `/api/Directors/{id}` | Deletes a director (not allowed if the director has movies) |
-| GET | `/api/Genres` | Lists all genres |
-| GET | `/api/Genres/{id}` | Gets a genre by id |
-| POST | `/api/Genres` | Creates a genre |
-| PUT | `/api/Genres` | Updates a genre |
-| DELETE | `/api/Genres/{id}` | Deletes a genre with its movie genres |
+| `admin` | `admin` | Admin |
+| `user` | `user` | User |
 
-Example movie create request body (`POST /api/Movies`):
+1. Send the user name and password to `POST /api/Token` (through the gateway or in the Swagger page of Users.API):
+   ```json
+   {
+     "userName": "admin",
+     "password": "admin"
+   }
+   ```
+   Response:
+   ```json
+   {
+     "jwt": "Bearer eyJhbGciOi...",
+     "refreshToken": "kY0c1b..."
+   }
+   ```
+2. Send the `jwt` value (including `Bearer`) in the `Authorization` header of the other requests. In Swagger, click **Authorize** and paste the value. The same JWT is valid for both APIs since they use the same security key, issuer and audience.
+3. When the JWT expires (401 response), send the last `jwt` and `refreshToken` values to `POST /api/RefreshToken` to get new ones. Each refresh token can be used only once.
+
+Only the users with the **Active** status can get a token.
+
+## Endpoints and Authorization
+
+All the routes below are also available through the gateway (`http://localhost:5250`), except the seed operation of Users.API.
+
+**Users.API**
+
+| Method | Route | Who can execute |
+|---|---|---|
+| POST | `/api/Token`, `/api/RefreshToken` | Everyone |
+| GET | `/api/Users` | Authenticated users |
+| POST | `/api/Users` | Admin |
+| GET, DELETE | `/api/Users/{id}` | Admin, or the user for his/her own account |
+| PUT | `/api/Users` | Admin, or the user for his/her own account (role, status and score can only be changed by Admin) |
+| GET, POST, PUT, DELETE | `/api/Roles` | Admin |
+| GET | `/api/Statuses`, `/api/Statuses/{id}` | Authenticated users |
+| POST, PUT, DELETE | `/api/Statuses` | Admin |
+| GET | `/api/SeedDb` (only directly at port 5220) | Everyone, because it creates the first admin user |
+
+**Movies.API** (`{entity}`: Movies, Directors, Genres)
+
+| Method | Route | Who can execute |
+|---|---|---|
+| GET | `/api/{entity}` | Everyone (`[AllowAnonymous]`) |
+| GET | `/api/{entity}/{id}` | Authenticated users |
+| POST | `/api/Movies/Filter` | Authenticated users |
+| POST, PUT | `/api/{entity}` | Admin |
+| DELETE | `/api/{entity}/{id}` | Admin (a director having movies can't be deleted) |
+| GET | `/api/SeedDb` | Admin |
+
+Example movie create request body (`POST /api/Movies`), for `PUT` also send the `id`:
 
 ```json
 {
@@ -127,12 +156,16 @@ Example movie create request body (`POST /api/Movies`):
 }
 ```
 
-For `PUT` requests, also send the `id` of the record to update.
+`directorId` and `genreIds` must be ids of existing records and at least one genre is required.
 
-Movie create and update rules:
-- `directorId` and every value in `genreIds` must be ids of existing records (see `GET /api/Directors` and `GET /api/Genres`), otherwise the response is 400 with `"Director not found!"` or `"Genre not found!"`.
-- At least one genre is required. Repeated genre ids are ignored (e.g. `[1, 1, 2]` is saved as `[1, 2]`).
-- Swagger prefills the request body with example values (`"string"`, `0`, `[0]`); replace them with real values, otherwise the response is an error such as `"Director not found!"`.
+## Gateway
+
+`Gateway.API/ocelot.json` maps each upstream path (the request sent to the gateway) to a downstream path of Users.API or Movies.API. The gateway only forwards the requests with their `Authorization` header, the JWT is validated by the APIs. The gateway uses the http addresses of the APIs, which are open in both launch profiles, therefore `UseHttpsRedirection` is not used in the APIs.
+
+## Client (Movies.Web)
+
+- Everyone can see the lists. After **Login**, movies can be filtered. The **New**, **Edit**, **Delete** and **Reset Sample Data** buttons are shown only to the Admin role.
+- When the JWT expires, the client gets a new one with the refresh token automatically.
 
 ## Responses
 
@@ -150,6 +183,9 @@ Create, update and delete operations return a `CommandResponse`:
 |---|---|---|
 | 200 OK | Successful get, list, filter, create, update or delete | Record(s) or `CommandResponse` (`id` of the created, updated or deleted record) |
 | 204 No Content | Get by id finds no record; list or filter returns no records | Empty |
+| 401 Unauthorized | No JWT is sent, or it is invalid or expired | Empty |
+| 403 Forbidden | The user is authenticated but not in the required role | Empty |
+| 404 Not Found | Token requests: wrong user name or password, inactive user, or invalid refresh token | `User not found!` |
 | 400 Bad Request | Business rule errors: duplicate name, record not found on update or delete, director has movies (`"Director has relational movies!"`), director or genre not found on movie create or update | `CommandResponse` with `isSuccessful: false` and the error `message` (`id` is 0) |
 | 400 Bad Request | Model validation errors (data annotations, checked automatically by `[ApiController]`), e.g. missing name or empty `genreIds` | ProblemDetails with an `errors` object, e.g. `"GenreIds": ["At least one genre is required!"]` |
 | 500 Internal Server Error | Unexpected exceptions in the entity controllers | `CommandResponse` with a message such as `"An exception occured during MoviesPost."` |
@@ -182,21 +218,13 @@ Notes:
 - Swagger prefills every property with placeholder values (`"string"`, `0` and the current date), which filter out all movies (204). Delete the properties you don't use, or send `{}`.
 - The inherited `id` property is ignored by the filter.
 
-## Database
+## Databases
 
-- The SQLite database `Movies.API/MoviesDB.db` is included and already contains sample data.
-- To reset the sample data, send `GET /api/SeedDb` (e.g. http://localhost:5230/api/SeedDb) or click **Reset Sample Data** in the client. The ids start from 1 again.
-- To recreate the database from the code first migration (`v1` in `Movies.APP/Migrations`), stop the API, delete `Movies.API/MoviesDB.db` (and `MoviesDB.db-shm` / `MoviesDB.db-wal` if they exist), then:
-  - **Visual Studio:** set **Movies.API** as the startup project, open **Tools > NuGet Package Manager > Package Manager Console**, set **Movies.APP** as the **Default project** and run:
-    ```
-    update-database
-    ```
-  - **Command line** (in the solution folder, with `dotnet tool install -g dotnet-ef`):
-    ```
-    dotnet ef database update -p Movies.APP -s Movies.API
-    ```
-  The database is created in the Movies.API project. Then run the API and send `GET /api/SeedDb` to insert the sample data. (After changing the entities, a new migration is added first with `add-migration v2` in the Package Manager Console, or `dotnet ef migrations add v2 -p Movies.APP -s Movies.API`.)
+- To reset the sample movies data, click **Reset Sample Data** in the client as admin or send `GET /api/SeedDb` to Movies.API with an admin JWT. To reset the users, send `GET http://localhost:5220/api/SeedDb`. The ids start from 1 again.
+- To recreate a database from its code first migration (`v1`), stop the API, delete the `.db` file, then:
+  - **Visual Studio (Package Manager Console):** set the API as the startup project and the APP as the **Default project**, then run `update-database`.
+  - **Command line:** `dotnet ef database update -p Users.APP -s Users.API` or `dotnet ef database update -p Movies.APP -s Movies.API`.
 
 ## Sample Requests
 
-`Movies.API/Movies.API.http` contains sample requests for all endpoints (Visual Studio can send them). Start the API with the **http** profile and send `GET /api/SeedDb` first, because the sample ids assume freshly seeded data.
+`Gateway.API.http`, `Users.API.http` and `Movies.API.http` in the API projects contain sample requests. First send the token request, then paste the `jwt` value to the `@jwt` variable at the top of the file.

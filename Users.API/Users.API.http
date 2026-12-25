@@ -1,0 +1,155 @@
+# Sample requests of Users.API.
+# The "jwt" value of the token response (including "Bearer") must be pasted to the jwt variable.
+
+@Users.API_HostAddress = http://localhost:5220
+@jwt = Bearer paste_the_jwt_here
+
+# Seed the database with initial data
+GET {{Users.API_HostAddress}}/api/SeedDb
+
+###
+
+# Login as admin
+POST {{Users.API_HostAddress}}/api/Token
+Content-Type: application/json
+
+{
+  "userName": "admin",
+  "password": "admin"
+}
+
+###
+
+# Login as a regular user
+POST {{Users.API_HostAddress}}/api/Token
+Content-Type: application/json
+
+{
+  "userName": "user",
+  "password": "user"
+}
+
+###
+
+# Get a new JWT when the old one is expired
+POST {{Users.API_HostAddress}}/api/RefreshToken
+Content-Type: application/json
+
+{
+  "jwt": "Bearer paste_the_jwt_here",
+  "refreshToken": "paste_the_refresh_token_here"
+}
+
+###
+
+GET {{Users.API_HostAddress}}/api/Users
+Authorization: {{jwt}}
+
+###
+
+GET {{Users.API_HostAddress}}/api/Users/1
+Authorization: {{jwt}}
+
+###
+
+POST {{Users.API_HostAddress}}/api/Users
+Authorization: {{jwt}}
+Content-Type: application/json
+
+{
+  "userName": "tester",
+  "password": "tester",
+  "firstName": "Test",
+  "lastName": "User",
+  "gender": 1,
+  "score": 4,
+  "statusId": 1,
+  "roleIds": [ 2 ]
+}
+
+###
+
+PUT {{Users.API_HostAddress}}/api/Users
+Authorization: {{jwt}}
+Content-Type: application/json
+
+{
+  "id": 3,
+  "userName": "tester",
+  "password": "tester",
+  "firstName": "Test",
+  "lastName": "User",
+  "gender": 1,
+  "score": 4,
+  "statusId": 1,
+  "roleIds": [ 2 ]
+}
+
+###
+
+DELETE {{Users.API_HostAddress}}/api/Users/3
+Authorization: {{jwt}}
+
+###
+
+GET {{Users.API_HostAddress}}/api/Roles
+Authorization: {{jwt}}
+
+###
+
+POST {{Users.API_HostAddress}}/api/Roles
+Authorization: {{jwt}}
+Content-Type: application/json
+
+{
+  "name": "Editor"
+}
+
+###
+
+PUT {{Users.API_HostAddress}}/api/Roles
+Authorization: {{jwt}}
+Content-Type: application/json
+
+{
+  "id": 3,
+  "name": "Writer"
+}
+
+###
+
+DELETE {{Users.API_HostAddress}}/api/Roles/3
+Authorization: {{jwt}}
+
+###
+
+GET {{Users.API_HostAddress}}/api/Statuses
+Authorization: {{jwt}}
+
+###
+
+POST {{Users.API_HostAddress}}/api/Statuses
+Authorization: {{jwt}}
+Content-Type: application/json
+
+{
+  "title": "Banned"
+}
+
+###
+
+PUT {{Users.API_HostAddress}}/api/Statuses
+Authorization: {{jwt}}
+Content-Type: application/json
+
+{
+  "id": 3,
+  "title": "Blocked"
+}
+
+###
+
+DELETE {{Users.API_HostAddress}}/api/Statuses/3
+Authorization: {{jwt}}
+
+###
